@@ -1,0 +1,3 @@
+version: "1.0"
+weight: 15
+minimum_text_change: 0.5

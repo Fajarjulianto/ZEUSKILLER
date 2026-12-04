@@ -1,0 +1,14 @@
+{
+  "business": "BENIGN",
+  "campaign": "BENIGN",
+  "news": "BENIGN",
+  "education": "BENIGN",
+  "promotion": "SUSPECTED_GAMBLING_PROMOTION",
+  "transaction": "SUSPECTED_GAMBLING",
+  "phishing": "SUSPECTED_PHISHING",
+  "anomaly": "SUSPECTED_GAMBLING_PROMOTION",
+  "empty": "UNKNOWN",
+  "malformed": "BENIGN",
+  "duplicate": "SUSPECTED_GAMBLING_PROMOTION",
+  "ambiguous": "UNKNOWN"
+}

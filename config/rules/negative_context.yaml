@@ -1,0 +1,12 @@
+version: "1.0"
+rules:
+  - id: awareness
+    category: negative
+    description: Kampanye pencegahan, edukasi atau pendampingan
+    weight: -65
+    patterns: [bahaya judi, bahaya perjudian, cegah judi, pencegahan judi, hindari judi, literasi digital, layanan konseling, haram hukumnya]
+  - id: reporting
+    category: negative
+    description: Pemberitaan, penelitian, pembahasan hukum atau fiksi
+    weight: -55
+    patterns: [menurut polisi, siaran pers, hasil penelitian, dalam penelitian, penegakan hukum, dalam novel, sejarah perjudian, laporan redaksi, modus penipuan, analisis keamanan]

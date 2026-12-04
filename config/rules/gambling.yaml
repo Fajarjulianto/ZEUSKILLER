@@ -1,0 +1,26 @@
+version: "1.0"
+rules:
+  - id: gambling
+    category: gambling
+    description: Istilah perjudian
+    weight: 25
+    patterns: [judi online, judi daring, slot gacor, taruhan bola, kasino online]
+  - id: offer
+    category: promotion
+    description: Penawaran promosi perjudian
+    weight: 30
+    patterns: [bonus member, bonus deposit, bonus putaran, bonus pendaftaran, cashback taruhan]
+    required_context: [judi, slot, taruhan, kasino]
+  - id: action
+    category: promotion
+    description: Ajakan langsung kepada pengunjung
+    weight: 20
+    patterns: [daftar sekarang, main sekarang, pasang taruhan, klaim bonus]
+    required_context: [judi, slot, taruhan, kasino]
+  - id: transaction
+    category: transaction
+    description: Fasilitas transaksi taruhan
+    weight: 35
+    pattern_type: regex
+    patterns: ['\b(?:deposit minimum|minimal deposit|tarik kemenangan|setor taruhan)\b']
+    required_context: [judi, slot, taruhan, kasino]

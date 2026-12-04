@@ -1,0 +1,21 @@
+app: {name: ZEUSKILLER, timezone: Asia/Jakarta, language: id}
+crawler:
+  workers: 10
+  per_domain_workers: 1
+  per_domain_delay: 1.0
+  connect_timeout: 5
+  read_timeout: 10
+  max_response_bytes: 2097152
+  max_redirects: 5
+  max_retries: 2
+  max_depth: 1
+  max_pages_per_domain: 50
+  max_candidates: 5000
+  max_seconds: 900
+  respect_robots_txt: true
+browser: {enabled: false, max_workers: 1, timeout: 15}
+ai: {enabled: false, provider: deepseek, max_concurrency: 2, max_input_chars: 6000, timeout: 30, cache_enabled: true}
+detection: {human_review_required: true, low_threshold: 30, high_threshold: 60, critical_threshold: 80}
+storage: {database: storage/database/zeuskiller.db, evidence: storage/evidence, checkpoint_interval: 30, retention_days: 30}
+logging: {level: INFO, directory: storage/logs}
+safety: {public_network_only: true, validate_redirects: true, block_private_addresses: true, enforce_request_budget: true}

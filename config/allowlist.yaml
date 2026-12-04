@@ -1,0 +1,4 @@
+# Exact hosts where editorial/awareness context has been reviewed.
+# This additional discount only applies when negative evidence also matches.
+hosts: []
+negative_weight: -10

@@ -1,0 +1,2 @@
+crawler: {workers: 3, max_response_bytes: 524288, max_candidates: 1000}
+ai: {max_concurrency: 1, max_input_chars: 3000}

@@ -1,0 +1,12 @@
+version: "1.0"
+rules:
+  - id: credential
+    category: phishing
+    description: Permintaan informasi autentikasi sensitif
+    weight: 40
+    patterns: [kirim kode otp, masukkan kata sandi, serahkan pin]
+  - id: urgency
+    category: phishing
+    description: Ancaman terhadap akses akun
+    weight: 30
+    patterns: [akun akan diblokir, akun dinonaktifkan, verifikasi segera]
