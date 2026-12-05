@@ -9,7 +9,7 @@ from zeuskiller.ai import AI, Classifier, CompatibleProvider
 from zeuskiller.cli import app
 from zeuskiller.config import settings
 from zeuskiller.crawler import Fetcher
-from zeuskiller.discovery import BraveSearch, Candidate, Records, Sitemap, ingest
+from zeuskiller.discovery import Candidate, DuckDuckGoSearch, Records, Sitemap, ingest
 from zeuskiller.fixtures import FixtureBytes
 from zeuskiller.pipeline import new_session, scan
 from zeuskiller.reporting import spreadsheet
@@ -72,22 +72,24 @@ async def test_queued_mock_ai(tmp_path):
         assert not await db.rows("SELECT * FROM findings")
 
 
-async def test_search_and_sitemap(tmp_path, respx_mock):
-    respx_mock.get("https://api.search.brave.com/res/v1/web/search").mock(
-        return_value=httpx.Response(
+async def test_search_and_sitemap(tmp_path):
+    def handler(request):
+        return httpx.Response(
             200,
-            json={
-                "web": {
-                    "results": [
-                        {"url": "https://permitted.example/a"},
-                        {"url": "https://outside.example/a"},
-                    ]
-                }
-            },
+            text=(
+                '<a class="result__a" href="https://permitted.example/a">permitted</a>'
+                '<a class="result__a" href="https://outside.example/a">outside</a>'
+            ),
         )
-    )
-    async with database(tmp_path / "db") as db, httpx.AsyncClient() as client:
-        result = await ingest(db, BraveSearch("fake", "query", client), 10, {"permitted.example"})
+
+    async with database(tmp_path / "db") as db:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            result = await ingest(
+                db,
+                DuckDuckGoSearch("synthetic", client),
+                10,
+                {"permitted.example"},
+            )
         assert result["accepted"] == result["rejected"] == 1
         from unittest.mock import AsyncMock
 
@@ -148,7 +150,7 @@ async def test_provider_fallback_and_grounding(tmp_path, respx_mock, bad):
     quote = "teks halaman"
     body = json.dumps(
         {
-            "category": "SUSPECTED_PHISHING",
+            "category": "SUSPECTED_GAMBLING",
             "assessment": "CONTEXTUAL_CONCERN",
             "indicators": [],
             "supporting_evidence": [quote if bad == "ok" else "never observed"],

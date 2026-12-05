@@ -1,13 +1,43 @@
 import json
+import os
 
 import httpx
 import pytest
 
+from zeuskiller import config as config_module
 from zeuskiller.ai import Classifier, CompatibleProvider, MockProvider
-from zeuskiller.config import AI, settings
+from zeuskiller.config import AI, load_config, settings
 from zeuskiller.discovery import Records, file_records, ingest
 from zeuskiller.security import redact
 from zeuskiller.storage import database
+
+
+def test_load_config_reads_root_env_without_overriding_shell_environment(
+    tmp_path, monkeypatch
+):
+    env_file = tmp_path / ".env"
+    env_file.write_text("DEEPSEEK_API_KEY=synthetic-from-file\n", encoding="utf-8")
+    monkeypatch.setattr(config_module, "ENV_FILE", env_file)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+
+    load_config()
+
+    assert os.environ["DEEPSEEK_API_KEY"] == "synthetic-from-file"
+    loaded_settings = settings()
+    assert loaded_settings.ai.provider == "deepseek"
+    assert loaded_settings.ai.api_key.get_secret_value() == "synthetic-from-file"
+    assert loaded_settings.ai.base_url == "https://api.deepseek.com"
+    assert loaded_settings.ai.model == "deepseek-chat"
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "synthetic-from-shell")
+    env_file.write_text("DEEPSEEK_API_KEY=synthetic-replacement\n", encoding="utf-8")
+    load_config()
+    assert os.environ["DEEPSEEK_API_KEY"] == "synthetic-from-shell"
+
+    monkeypatch.delenv("DEEPSEEK_API_KEY")
+    monkeypatch.setenv("ZEUS_AI_API_KEY", "synthetic-legacy-key")
+    env_file.write_text("", encoding="utf-8")
+    assert settings().ai.api_key.get_secret_value() == ""
 
 
 @pytest.mark.parametrize(

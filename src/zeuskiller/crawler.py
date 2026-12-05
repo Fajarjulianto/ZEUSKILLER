@@ -2,23 +2,197 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
 import time
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from urllib.parse import urlsplit
+from html import unescape
+from typing import Self
+from urllib.parse import urljoin, urlsplit
 
 import httpx
+from bs4 import BeautifulSoup
 from protego import Protego
 
 from .config import Crawler, now
-from .security import PolicyError, domain, normalize, transport
+from .security import (
+    MAX_HTML_BYTES,
+    PolicyError,
+    domain,
+    is_allowed_content_type,
+    normalize,
+    transport,
+    validate_safe_public_url,
+)
 from .storage import event
 
 AGENT = "ZEUSKILLER"
 HTML = {"text/html", "application/xhtml+xml"}
+INDONESIAN_MOBILE_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    ),
+    "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Referer": "https://www.google.co.id/",
+}
+
+
+@dataclass
+class CrawlFetchResult:
+    initial_url: str
+    final_landed_url: str
+    status_code: int
+    html: str
+    redirect_chain: list[str]
+    is_js_heavy_or_cloaked: bool
+    error: str | None = None
+
+
+def _client_redirect(html: str) -> str | None:
+    soup = BeautifulSoup(html, "html.parser")
+    meta = soup.find("meta", attrs={"http-equiv": re.compile("^refresh$", re.IGNORECASE)})
+    if meta:
+        content = str(meta.get("content", ""))
+        match = re.search(r"(?:^|;)\s*url\s*=\s*['\"]?([^;'\" ]+)", content, re.IGNORECASE)
+        if match:
+            return unescape(match.group(1).strip())
+    patterns = (
+        r"""(?:window\s*\.\s*location(?:\s*\.\s*href)?|location\s*\.\s*href)\s*=\s*(['"])(.*?)\1""",
+        r"""(?:window\s*\.\s*)?location\s*\.\s*replace\s*\(\s*(['"])(.*?)\1\s*\)""",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, html, re.IGNORECASE | re.DOTALL)
+        if match:
+            return unescape(match.group(2).strip())
+    return None
+
+
+def _looks_js_heavy(html: str, has_client_redirect: bool = False) -> bool:
+    scripts = re.findall(r"<script\b[^>]*>.*?</script\s*>", html, re.IGNORECASE | re.DOTALL)
+    visible = re.sub(r"<[^>]+>", " ", html)
+    visible = " ".join(visible.split())
+    script_bytes = sum(len(script) for script in scripts)
+    return has_client_redirect or bool(scripts and len(visible) < 120) or (
+        script_bytes > 0 and script_bytes / max(len(html), 1) > 0.6
+    )
+
+
+class AsyncAntiCloakingCrawler:
+    """Fetch bounded HTML while validating every server- and client-side redirect."""
+
+    def __init__(
+        self,
+        wire: httpx.AsyncBaseTransport | None = None,
+        *,
+        allow_private_for_test: bool = False,
+        timeout: float = 15,
+        max_redirects: int = 6,
+    ):
+        self.allow_private_for_test = allow_private_for_test
+        self.max_redirects = max_redirects
+        self.client = httpx.AsyncClient(
+            transport=wire or transport(5),
+            follow_redirects=False,
+            trust_env=False,
+            timeout=httpx.Timeout(timeout),
+            headers={**INDONESIAN_MOBILE_HEADERS, "Accept-Encoding": "identity"},
+        )
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        await self.client.aclose()
+
+    def _validate(self, url: str) -> tuple[bool, str]:
+        return validate_safe_public_url(url, self.allow_private_for_test)
+
+    async def fetch(self, url: str) -> CrawlFetchResult:
+        initial_url = url
+        valid, reason = self._validate(url)
+        if not valid:
+            return CrawlFetchResult(url, url, 0, "", [], False, reason)
+        chain = [url]
+        visited = {url}
+        redirect_count = 0
+        client_redirect_seen = False
+        while True:
+            try:
+                async with self.client.stream("GET", url) as response:
+                    status = response.status_code
+                    if status in {301, 302, 303, 307, 308}:
+                        location = response.headers.get("location")
+                        if not location:
+                            return CrawlFetchResult(
+                                initial_url, url, status, "", chain, False, "redirect_without_location"
+                            )
+                        target = urljoin(url, location)
+                        valid, reason = self._validate(target)
+                        if not valid:
+                            return CrawlFetchResult(initial_url, url, status, "", chain, False, reason)
+                        if target in visited or redirect_count >= self.max_redirects:
+                            return CrawlFetchResult(
+                                initial_url, url, status, "", chain, False, "redirect_limit_or_loop"
+                            )
+                        url = target
+                        visited.add(url)
+                        chain.append(url)
+                        redirect_count += 1
+                        continue
+
+                    content_type = response.headers.get("content-type")
+                    if not is_allowed_content_type(content_type):
+                        return CrawlFetchResult(
+                            initial_url, url, status, "", chain, False, "unsupported_content_type"
+                        )
+                    if response.headers.get("content-encoding", "identity").lower() not in {
+                        "",
+                        "identity",
+                    }:
+                        return CrawlFetchResult(
+                            initial_url, url, status, "", chain, False, "compressed_content"
+                        )
+                    body = bytearray()
+                    if response.is_stream_consumed:
+                        body.extend(response.content[:MAX_HTML_BYTES])
+                    else:
+                        async for chunk in response.aiter_raw():
+                            remaining = MAX_HTML_BYTES - len(body)
+                            body.extend(chunk[:remaining])
+                            if len(chunk) >= remaining:
+                                break
+                    page_html = bytes(body).decode("utf-8", errors="replace")
+            except (httpx.HTTPError, OSError, TimeoutError):
+                return CrawlFetchResult(initial_url, url, 0, "", chain, False, "request_failed")
+
+            target = _client_redirect(page_html)
+            if target:
+                client_redirect_seen = True
+                target = urljoin(url, target)
+                valid, reason = self._validate(target)
+                if not valid:
+                    return CrawlFetchResult(initial_url, url, status, page_html, chain, True, reason)
+                if target in visited or redirect_count >= self.max_redirects:
+                    return CrawlFetchResult(
+                        initial_url, url, status, page_html, chain, True, "redirect_limit_or_loop"
+                    )
+                url = target
+                visited.add(url)
+                chain.append(url)
+                redirect_count += 1
+                continue
+            return CrawlFetchResult(
+                initial_url,
+                url,
+                status,
+                page_html,
+                chain,
+                _looks_js_heavy(page_html, client_redirect_seen),
+            )
 
 
 @dataclass

@@ -1,4 +1,37 @@
-app: {name: ZEUSKILLER, timezone: Asia/Jakarta, language: id}
+app:
+  name: "zeuskiller"
+  version: "2.0.0"
+  environment: "production"
+  timezone: "Asia/Jakarta"
+  language: "id"
+
+browser: {enabled: false, max_workers: 1, timeout: 15}
+ai: {enabled: false, provider: deepseek, max_concurrency: 2, max_input_chars: 6000, timeout: 30, cache_enabled: true}
+detection: {human_review_required: true, low_threshold: 30, high_threshold: 60, critical_threshold: 80}
+logging: {level: INFO, directory: storage/logs}
+safety: {public_network_only: true, validate_redirects: true, block_private_addresses: true, enforce_request_budget: true}
+
+# ==============================================================================
+# ZEUSKILLER - DEFAULT SYSTEM & AUTONOMOUS HUNT CONFIGURATION
+# ==============================================================================
+
+storage:
+  db_path: "storage/database/zeuskiller.db"
+  events_log_path: "storage/logs/events.jsonl"
+  screenshots_dir: "storage/screenshots"
+  database: "storage/database/zeuskiller.db"
+  evidence: "storage/evidence"
+  checkpoint_interval: 30
+  retention_days: 30
+
+rules:
+  allowlist_path: "config/allowlist.yaml"
+  indo_signals_path: "config/rules/indo_signals.yaml"
+  negative_context_path: "config/rules/negative_context.yaml"
+  category_files:
+    - "config/rules/gambling.yaml"
+    - "config/rules/defacement.yaml"
+
 crawler:
   workers: 10
   per_domain_workers: 1
@@ -13,9 +46,47 @@ crawler:
   max_candidates: 5000
   max_seconds: 900
   respect_robots_txt: true
-browser: {enabled: false, max_workers: 1, timeout: 15}
-ai: {enabled: false, provider: deepseek, max_concurrency: 2, max_input_chars: 6000, timeout: 30, cache_enabled: true}
-detection: {human_review_required: true, low_threshold: 30, high_threshold: 60, critical_threshold: 80}
-storage: {database: storage/database/zeuskiller.db, evidence: storage/evidence, checkpoint_interval: 30, retention_days: 30}
-logging: {level: INFO, directory: storage/logs}
-safety: {public_network_only: true, validate_redirects: true, block_private_addresses: true, enforce_request_budget: true}
+
+
+frontier:
+  max_snowball_depth: 2          # Kedalaman maksimal pelacakan link keluar (0 -> 1 -> 2)
+  max_urls_per_domain: 15        # Batas halaman per domain agar crawler tidak terjebak di 1 situs
+  default_batch_size: 20         # Jumlah URL yang diambil worker dalam satu siklus
+  max_retries: 2                 # Batas percobaan ulang jika koneksi HTTP timeout
+
+scoring:
+  min_indo_score: 25             # Di bawah skor ini, situs dianggap bukan target Indonesia (di-drop)
+  min_heuristic_for_ai: 30       # Di atas skor ini, kandidat diteruskan ke DeepSeek API
+  auto_confirm_threshold: 95     # Skor heuristik sangat tinggi (tetap bisa diverifikasi AI jika butuh reasoning)
+
+deepseek:
+  base_url: "https://api.deepseek.com"
+  api_key_env: "DEEPSEEK_API_KEY"
+  fast_model: "deepseek-chat"           # Untuk klasifikasi rutin & ekstraksi keyword baru (hemat & cepat)
+  reasoning_model: "deepseek-reasoner"  # Untuk kasus ambigu / konteks berita vs pelaku ilegal
+  max_input_chars: 6000                 # Batas karakter teks terdistilasi per request
+  timeout_seconds: 30
+
+discovery:
+  serp_backend: "duckduckgo"
+  dork_cooldown_hours: 12
+  max_dorks_per_cycle: 8
+  results_per_dork: 15
+  request_delay_min: 2.5
+  request_delay_max: 5.5
+  ct_logs_enabled: true
+  ct_max_keywords_per_cycle: 4
+  ct_keywords:
+  - "slotgacor"
+  - "togel"
+  - "maxwin"
+  - "mahjongways"
+  - "olympus"
+  - "rtpslot"
+  - "toto4d"
+  - "scatter"
+  - "jpmaxwin"
+  - "situsgacor"
+  - "bocoranrtp"
+  - "bandartogel"
+  telegram_channels: []

@@ -1,12 +1,69 @@
-version: "1.0"
-rules:
-  - id: awareness
-    category: negative
-    description: Kampanye pencegahan, edukasi atau pendampingan
-    weight: -65
-    patterns: [bahaya judi, bahaya perjudian, cegah judi, pencegahan judi, hindari judi, literasi digital, layanan konseling, haram hukumnya]
-  - id: reporting
-    category: negative
-    description: Pemberitaan, penelitian, pembahasan hukum atau fiksi
-    weight: -55
-    patterns: [menurut polisi, siaran pers, hasil penelitian, dalam penelitian, penegakan hukum, dalam novel, sejarah perjudian, laporan redaksi, modus penipuan, analisis keamanan]
+# ==============================================================================
+# ZEUSKILLER - L1 HEURISTIC FALSE-POSITIVE REDUCER: NEGATIVE CONTEXT
+# Target: Menekan skor halaman berita, edukasi, hukum, medis, & ulasan resmi
+# ==============================================================================
+
+version: "2.0"
+category: "negative_context"
+description: "Pengurang skor (penalti negatif) untuk membedakan pemberitaan kriminal, artikel edukasi, jurnal akademik, dan ulasan resmi dari situs pelaku ilegal."
+
+scoring:
+  # Skor dari file ini bernilai NEGATIF dan dijumlahkan ke skor kategori L1
+  max_penalty: -90
+  # Catatan penting: Jika halaman memiliki tombol CTA transaksi aktif (Deposit/Daftar/WA Order),
+  # modul detection.py dapat membatasi penalti maksimal agar pelaku tidak lolos dengan menyisipkan teks edukasi palsu.
+  cap_penalty_if_cta_present: -25
+
+patterns:
+  # Penalti -40 per kecocokan: Frasa khas pemberitaan kriminal, penegakan hukum, & pemblokiran pemerintah
+  news_and_law_enforcement:
+    weight: -40
+    regex:
+      # Liputan kepolisian & kejaksaan
+      - '\b(polisi|polri|bareskrim|polda|polres|kejaksaan)\s*(menangkap|menggerebek|membekuk|meringkus|menetapkan\s*tersangka|menyita)\b'
+      - '\b(tersangka|pelaku|bandar|admin|promotor)\s*(judi\s*online|slot\s*gacor|uang\s*palsu|obat\s*aborsi|ijazah\s*palsu)\s*(ditangkap|dibekuk|diamankan|divonis)\b'
+      - '\b(dijerat\s*pasal|ancaman\s*hukuman\s*penjara|uu\s*ite|pasal\s*303\s*kuhp|pasal\s*27\s*ayat)\b'
+
+      # Liputan pemblokiran Komdigi / OJK / PPATK / BPOM
+      - '\b(komdigi|kominfo|ojk|ppatk|bpom|bnn)\s*(memblokir|blokir|menutup|memutus\s*akses|membekukan\s*rekening)\b'
+      - '\b(pemberantasan|satgas|darurat|bahaya|dampak\s*buruk)\s*(judi\s*online|pinjol\s*ilegal|narkoba|pembajakan)\b'
+
+      # Atribusi jurnalistik standar Indonesia
+      - '\b(jakarta|bandung|surabaya|medan)\s*,\s*(kompas|detik|tempo|antara|cnn\s*indonesia|cnbc\s*indonesia|tribun|liputan6)\b'
+      - '\b(baca\s*juga\s*:|pewarta\s*:|editor\s*:|reporter\s*:|sumber\s*:\s*antara)\b'
+
+  # Penalti -35 per kecocokan: Karya ilmiah, skripsi, jurnal hukum, & edukasi medis resmi
+  academic_and_medical_education:
+    weight: -35
+    regex:
+      # Struktur karya tulis ilmiah & skripsi (.ac.id / repository)
+      - '\b(abstrak|abstract|pendahuluan|tinjauan\s*pustaka|metodologi\s*penelitian|daftar\s*pustaka|kesimpulan\s*dan\s*saran)\b'
+      - '\b(skripsi|tesis|disertasi|jurnal\s*ilmiah|prosiding|issn\s*\d{4}[\-\s]\d{3}[\dxX]|doi\s*:\s*10\.\d{4,9}/)\b'
+      - '\b(analisis\s*yuridis|pertanggungjawaban\s*pidana|tinjauan\s*kriminologi|perlindungan\s*konsumen)\b'
+
+      # Artikel informasi obat resmi (bukan penjualan ilegal)
+      - '\b(indikasi\s*dan\s*kontraindikasi|efek\s*samping\s*obat|dosis\s*dan\s*aturan\s*pakai|interaksi\s*obat|golongan\s*obat\s*keras)\b'
+      - '\b(ditinjau\s*oleh\s*dr\.|konsultasi\s*dengan\s*dokter\s*spesialis|harus\s*dengan\s*resep\s*dokter)\b'
+
+  # Penalti -30 per kecocokan: Portal ulasan game/film legal & distribusi resmi
+  legitimate_entertainment_and_stores:
+    weight: -30
+    regex:
+      - '\b(tonton\s*secara\s*legal\s*di|tersedia\s*resmi\s*di)\s*(netflix|vidio|disney\+|viu|iqiyi|wetv|prime\s*video|bioskop\s*xxi|cgv)\b'
+      - '\b(beli\s*game\s*resmi\s*di|available\s*on)\s*(steam|epic\s*games\s*store|playstation\s*store|xbox|nintendo\s*eshop|google\s*play\s*store)\b'
+      - '\b(sinopsis\s*film|jadwal\s*tayang\s*bioskop|review\s*film|ulasan\s*game|skor\s*metacritic)\b'
+
+  # Penalti -20 per kecocokan: Kampanye literasi digital & bantuan kecanduan
+  awareness_and_rehabilitation:
+    weight: -20
+    regex:
+      - '\b(rehabilitasi\s*kecanduan|layanan\s*konseling|stop\s*judi\s*online|lapor\s*aduankonten)\b'
+      - '\b(cek\s*fakta|klarifikasi\s*hoaks|waspada\s*penipuan|modus\s*penipuan)\b'
+
+# Pengecualian struktural DOM: Penanda kuat bahwa halaman adalah artikel editorial/jurnalistik
+structural_editorial_signals:
+  penalty_per_match: -25
+  html_tag_regex:
+    - '<script[^>]+type=["'']application/ld\+json["''][^>]*>[^<]*"@type"\s*:\s*"(NewsArticle|ScholarlyArticle|MedicalWebPage)"'
+    - '<meta[^>]+property=["'']og:type["''][^>]+content=["'']article["'']'
+    - '<article[^>]*class=["''][^"'']*(news|editorial|journal|berita)[^"'']*["'']'

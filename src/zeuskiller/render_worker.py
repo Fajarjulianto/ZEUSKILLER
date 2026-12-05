@@ -15,7 +15,18 @@ async def main() -> None:
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(chromium_sandbox=True)
         context = await browser.new_context(
-            accept_downloads=False, service_workers="block", offline=True
+            accept_downloads=False,
+            service_workers="block",
+            offline=True,
+            locale="id-ID",
+            timezone_id="Asia/Jakarta",
+            user_agent=(
+                "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+            ),
+            is_mobile=True,
+            device_scale_factor=3,
+            extra_http_headers={"Referer": "https://www.google.co.id/"},
         )
         await context.route("**/*", lambda route: route.abort())
         await context.route_web_socket("**/*", lambda socket: socket.close())

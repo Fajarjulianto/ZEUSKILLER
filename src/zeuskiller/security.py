@@ -12,6 +12,8 @@ import httpx
 import idna
 import tldextract
 
+MAX_HTML_BYTES = 2 * 1024 * 1024
+
 suffixes = tldextract.TLDExtract(
     suffix_list_urls=(), cache_dir=None, include_psl_private_domains=True
 )
@@ -30,6 +32,64 @@ TRANSITION = tuple(
 
 class PolicyError(ValueError):
     """Stable reason code safe to include in local logs."""
+
+
+def validate_safe_public_url(
+    url: str, allow_private_for_test: bool = False
+) -> tuple[bool, str]:
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+            return False, "skema_atau_otoritas"
+        if parsed.username is not None or parsed.password is not None:
+            return False, "otoritas_tidak_valid"
+        port = parsed.port
+        host = parsed.hostname.rstrip(".")
+        if not host or "%" in host:
+            return False, "host_tidak_valid"
+        if allow_private_for_test:
+            return True, "ok"
+        addresses = socket.getaddrinfo(
+            host,
+            port or (443 if parsed.scheme.lower() == "https" else 80),
+            type=socket.SOCK_STREAM,
+        )
+    except (OSError, UnicodeError, ValueError):
+        return False, "dns_atau_url_tidak_valid"
+    if not addresses:
+        return False, "dns_kosong"
+
+    for address in addresses:
+        ip_text = address[4][0]
+        if not isinstance(ip_text, str):
+            return False, "alamat_ip_tidak_valid"
+        try:
+            ip = ipaddress.ip_address(ip_text.split("%", 1)[0])
+        except (IndexError, ValueError):
+            return False, "alamat_ip_tidak_valid"
+        if (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+            or not ip.is_global
+        ):
+            return False, "alamat_nonpublik"
+    return True, "ok"
+
+
+def is_allowed_content_type(content_type: str | None) -> bool:
+    if not content_type or not content_type.strip():
+        return True
+    mime = content_type.split(";", 1)[0].strip().lower()
+    return mime in {
+        "text/html",
+        "application/xhtml+xml",
+        "text/plain",
+        "application/json",
+    }
 
 
 def clean(value: str) -> str:

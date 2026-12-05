@@ -1,26 +1,121 @@
-version: "1.0"
-rules:
-  - id: gambling
-    category: gambling
-    description: Istilah perjudian
+# ==============================================================================
+# ZEUSKILLER - L1 HEURISTIC & DISCOVERY RULES: ONLINE GAMBLING (JUDI ONLINE)
+# Target: Situs judi online & halaman defacement/parasite SEO di Indonesia
+# ==============================================================================
+
+version: "2.0"
+category: "gambling"
+description: "Deteksi situs slot online, togel, live casino, sportsbook ilegal, dan penyusupan halaman (parasite SEO) yang menargetkan masyarakat Indonesia."
+
+scoring:
+  threshold_suspicious: 35       # Skor >= 35: lolos penyaringan awal (lanjut ke render / DeepSeek)
+  threshold_high_confidence: 85  # Skor >= 85: indikasi kuat situs judi online
+  max_score: 100
+
+sub_categories:
+  - slot_online
+  - togel_lottery
+  - sportsbook_parlay
+  - live_casino_poker
+  - sabung_ayam
+  - defacement_parasite
+
+patterns:
+  # Bobot +45 per kecocokan: Istilah spesifik judi online Indonesia (sangat jarang muncul di situs bersih)
+  critical_weight:
+    weight: 45
+    regex:
+      # Istilah & mekanisme slot online
+      - '\bslot\s*gacor\b'
+      - '\brtp\s*(live|slot|tertinggi|hari\s*ini|akurat)\b'
+      - '\bbocoran\s*(rtp|slot|admin|pola)\b'
+      - '\bpola\s*(gacor|slot|maxwin|olympus|mahjong)\b'
+      - '\banti\s*rungkad\b'
+      - '\b(jp|jackpot)\s*maxwin\b'
+      - '\bsensational\s*maxwin\b'
+      - '\bscatter\s*(hitam|merah|naga)\b'
+      - '\bfreespin\s*gratis\b'
+      - '\bbuy\s*spin\b'
+
+      # Provider & judul game slot populer di Indonesia
+      - '\bpragmatic\s*play\b'
+      - '\bpg\s*soft\b'
+      - '\bhabanero\s*slot\b'
+      - '\bjoker123\b'
+      - '\bspadegaming\b'
+      - '\bgates\s*of\s*olympus\b'
+      - '\bkakek\s*zeus\b'
+      - '\bmahjong\s*ways(\s*[123])?\b'
+      - '\bstarlight\s*princess\b'
+      - '\bsweet\s*bonanza\b'
+      - '\bwild\s*bandito\b'
+
+      # Togel & toto ilegal
+      - '\btogel\s*(online|singapore|hongkong|sydney|macau|sgp|hk|sdy)\b'
+      - '\bbandar\s*togel\b'
+      - '\bbo\s*togel\s*(terpercaya|resmi)\b'
+      - '\bprediksi\s*(sgp|hk|sdy|togel)\b'
+      - '\bangka\s*(jitu|main|ikut)\s*togel\b'
+      - '\btoto\s*(macau|4d|slot)\b'
+      - '\bcolok\s*(bebas|macau|naga)\b'
+      - '\bresult\s*(sgp|hk|sdy|macau)\b'
+
+      # Sportsbook, casino & sabung ayam
+      - '\bsitus\s*judi\s*online\b'
+      - '\bagen\s*judi\s*(resmi|terpercaya)\b'
+      - '\bbandar\s*bola\s*(resmi|terpercaya)\b'
+      - '\bmix\s*parlay\s*(resmi|terpercaya)\b'
+      - '\bsabung\s*ayam\s*online\b'
+      - '\b(sv388|s128)\s*(login|daftar|sabung)\b'
+
+  # Bobot +25 per kecocokan: Pola transaksi, promosi, & ajakan mendaftar akun judi
+  high_weight:
     weight: 25
-    patterns: [judi online, judi daring, slot gacor, taruhan bola, kasino online]
-  - id: offer
-    category: promotion
-    description: Penawaran promosi perjudian
-    weight: 30
-    patterns: [bonus member, bonus deposit, bonus putaran, bonus pendaftaran, cashback taruhan]
-    required_context: [judi, slot, taruhan, kasino]
-  - id: action
-    category: promotion
-    description: Ajakan langsung kepada pengunjung
+    regex:
+      - '\blink\s*alternatif\s*(resmi|terbaru|login|daftar)\b'
+      - '\bdeposit\s*(pulsa\s*tanpa\s*potongan|dana|qris|ovo|gopay)\b'
+      - '\bdepo\s*(5k|10k|15k|20k|25k|receh)\b'
+      - '\bwd\s*(cepat|kilat|lancar|berapapun\s*dibayar)\b'
+      - '\bbonus\s*(new\s*member\s*100%|rollingan|cashback|garansi\s*kekalahan)\b'
+      - '\bakun\s*(pro|vip|wjp)\s*(slot|gacor|server\s*(thailand|kamboja|vietnam))\b'
+      - '\bdaftar\s*slot\s*(online|gacor|resmi)\b'
+      - '\blogin\s*slot\s*(online|gacor|resmi)\b'
+      - '\bsitus\s*(tergacor|gampang\s*menang|anti\s*blokir)\b'
+      - '\bserver\s*(thailand|kamboja|vietnam|myanmar)\b'
+
+  # Bobot +12 per kecocokan: Sinyal pendukung (butuh kombinasi dengan sinyal lain)
+  medium_weight:
+    weight: 12
+    regex:
+      - '\bminimal\s*(deposit|depo|withdraw|wd)\s*(rp\.?\s*)?\d+\b'
+      - '\brtp\s*\d{2}([.,]\d+)?%\b'
+      - '\bwinrate\s*\d{2,3}%\b'
+      - '\blive\s*chat\s*24\s*jam\b'
+      - '\bjackpot\s*(progresif|terbesar|ratusan\s*juta)\b'
+      - '\bgacor\s*hari\s*ini\b'
+      - '\bslot\s*(dana|qris|pulsa|ovo|gopay)\b'
+
+  # Bobot +20 per kecocokan: Sinyal pada struktur URL, HTML <title>, <meta>, & tombol CTA
+  dom_and_url_signals:
     weight: 20
-    patterns: [daftar sekarang, main sekarang, pasang taruhan, klaim bonus]
-    required_context: [judi, slot, taruhan, kasino]
-  - id: transaction
-    category: transaction
-    description: Fasilitas transaksi taruhan
-    weight: 35
-    pattern_type: regex
-    patterns: ['\b(?:deposit minimum|minimal deposit|tarik kemenangan|setor taruhan)\b']
-    required_context: [judi, slot, taruhan, kasino]
+    url_or_domain_regex:
+      - '(slot|gacor|togel|toto|zeus|maxwin|jp|bet|casino|judi|bandar|pragmatic|mahjong|olympus|parlay|qq)\d{0,4}\.(com|net|org|xyz|site|online|vip|club|top|live|icu|fun|pro|store|id|my\.id|biz\.id)'
+    html_tag_regex:
+      - '<title>[^<]*(slot\s*gacor|togel\s*online|judi\s*online|rtp\s*live|link\s*alternatif)[^<]*</title>'
+      - 'rel=["'']amphtml["'']'
+      - '(daftar|login)\s*(sekarang|disini|vip|resmi)'
+
+# Template kueri otomatis untuk modul discovery.py (SERP Dorking)
+dork_templates:
+  direct_gambling:
+    - '"slot gacor" "deposit qris" OR "deposit dana"'
+    - '"link alternatif" "pragmatic play" "rtp live"'
+    - '"bandar togel" "toto macau" "deposit pulsa tanpa potongan"'
+    - '"akun pro" "server thailand" "maxwin"'
+    - '"sabung ayam online" "sv388" "daftar"'
+  defacement_targets:
+    - 'site:.go.id "slot gacor"'
+    - 'site:.go.id "rtp live" OR "togel online"'
+    - 'site:.ac.id "slot gacor" OR "mahjong ways"'
+    - 'site:.ac.id "deposit pulsa tanpa potongan"'
+    - 'site:.or.id "link alternatif" "slot"'

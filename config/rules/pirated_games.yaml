@@ -1,0 +1,81 @@
+# ==============================================================================
+# ZEUSKILLER - L1 HEURISTIC & DISCOVERY RULES: PIRATED GAMES & MOD APK
+# Target: Situs distribusi game PC bajakan, MOD APK ilegal, & cheat/injector
+# ==============================================================================
+
+version: "2.0"
+category: "pirated_games"
+description: "Deteksi portal unduhan game PC bajakan (repack/full crack), aplikasi Android MOD APK ilegal, perangkat lunak bajakan, serta cheat game yang menyasar pengguna Indonesia."
+
+scoring:
+  threshold_suspicious: 35       # Skor >= 35: lolos penyaringan awal (lanjut ke render / DeepSeek)
+  threshold_high_confidence: 80  # Skor >= 80: indikasi kuat situs pembajakan game/aplikasi
+  max_score: 100
+
+sub_categories:
+  - pc_game_repack_crack
+  - android_mod_apk
+  - cracked_pc_software
+  - game_cheat_injector
+
+patterns:
+  # Bobot +45 per kecocokan: Grup/portal warez spesifik & frasa eksplisit pembajakan
+  critical_weight:
+    weight: 45
+    regex:
+      # Nama grup/portal repack & warez populer di Indonesia
+      - '\b(bagas31|kuyhaa|yasir252|gigapurbalingga|ovagames|elamigos|fitgirl\s*repack|dodi\s*repack)\b'
+      - '\b(skidrow|codex|cpy|empress|steampunks|goldberg\s*emu|plaza\s*crack)\b'
+
+      # Pola eksplisit game PC & software bajakan
+      - '\bdownload\s*(game|software)\s*[^<]{0,40}\b(full\s*crack|full\s*version\s*gratis|repack|pre-installed)\b'
+      - '\b(gratis\s*full\s*version|crack\s*only|bypass\s*denuvo|aktivator\s*permanen|patch\s*keygen)\b'
+
+      # Pola eksplisit Android MOD APK ilegal
+      - '\b(mod\s*apk|apk\s*mod)\s*[^<]{0,40}\b(unlimited\s*(money|coins|diamonds|gems)|unlocked\s*all|menu\s*mod|anti\s*banned)\b'
+
+      # Cheat & injector game kompetitif populer di Indonesia
+      - '\b(cheat|mod\s*menu|injector|script)\s*(mobile\s*legends|mlbb|free\s*fire|ff|pubg\s*mobile|valorant)\s*(vip|anti\s*ban|auto\s*headshot|maphack)\b'
+
+  # Bobot +25 per kecocokan: Instruksi instalasi bajakan & layanan file sharing khas warez
+  high_weight:
+    weight: 25
+    regex:
+      # Ciri khas tutorial instalasi blog warez Indonesia
+      - '\b(matikan\s*(antivirus|windows\s*defender)|disable\s*antivirus)\s*(sebelum\s*install|saat\s*ekstrak|terlebih\s*dahulu)\b'
+      - '\b(copy\s*(isi\s*folder\s*)?crack|salin\s*file\s*crack)\s*(ke\s*folder\s*instalasi|ke\s*direktori)\b'
+      - '\b(password\s*(rar|zip|ekstrak)|pw\s*rar)\s*[:=]\s*'
+
+      # Hosting file & bundel data bajakan
+      - '\b(single\s*link|part\s*link)\s*(google\s*drive|mediafire|mega|terabox|pixeldrain|gofile|1fichier)\b'
+      - '\b(obb\s*\+\s*apk|apk\s*\+\s*obb|data\s*obb)\s*(mod|unlimited|full)\b'
+      - '\b(tanpa\s*root|no\s*root)\s*(mod\s*apk|cheat|unlimited)\b'
+
+  # Bobot +12 per kecocokan: Sinyal pendukung rilis bajakan (butuh kombinasi sinyal lain)
+  medium_weight:
+    weight: 12
+    regex:
+      - '\b(full\s*dlc|all\s*dlc\s*unlocked|include\s*all\s*dlc)\b'
+      - '\b(free\s*download\s*full\s*version)\b'
+      - '\b(extract\s*here|mount\s*iso|jalankan\s*setup\.exe)\b'
+      - '\b(versi\s*terbaru\s*gratis|pro\s*unlocked|premium\s*unlocked)\b'
+
+  # Bobot +20 per kecocokan: Pola domain situs warez/MOD APK & struktur halaman unduhan
+  dom_and_url_signals:
+    weight: 20
+    url_or_domain_regex:
+      - '(repack|crack|modapk|apkmod|fullversion|bagas31|kuyhaa|ovagames|gamepc|downloadgame|cheat)\d{0,4}\.(com|net|org|xyz|site|online|vip|club|top|live|icu|fun|pro|store|id|my\.id|biz\.id|blogspot\.com|wordpress\.com)'
+    html_tag_regex:
+      - '<title>[^<]*(full\s*crack|repack|mod\s*apk|unlimited\s*money|full\s*version\s*gratis)[^<]*</title>'
+      - '(download|unduh)\s*(crack|mod\s*apk|repack|full\s*version)'
+
+# Template kueri otomatis untuk modul discovery.py (SERP Dorking)
+dork_templates:
+  pc_games_and_repacks:
+    - '"download game" ("full crack" OR "repack") ("google drive" OR "mediafire") "cara install"'
+    - '"matikan antivirus" "copy file crack" "download game"'
+  android_mod_apk:
+    - '"mod apk" ("unlimited money" OR "unlocked all") ("mediafire" OR "google drive") "bahasa indonesia"'
+    - '"download" "apk + obb" "mod" "gratis" -site:play.google.com'
+  game_cheats:
+    - '("mod menu" OR "script maphack" OR "auto headshot") ("mobile legends" OR "free fire") "download" "anti ban"'

@@ -24,7 +24,7 @@ uv run zeuskiller discover --provider mock
 uv run zeuskiller scan --fixtures --profile low-resource
 ```
 
-Untuk sitemap yang boleh diakses, pilih `discover --provider sitemap --url URL_SITEMAP --scope HOST --budget 5`. Satu sitemap bertipe urlset diproses per pemanggilan. Untuk pencarian resmi, simpan `ZEUS_SEARCH_API_KEY` di lingkungan, lalu gunakan `discover --provider brave --query KATA_KUNCI --scope HOST --budget 1`. Setiap pemanggilan memakai paling banyak satu pencarian, mengambil hingga 20 hasil dan menyaring host. Pastikan ketentuan akun penyedia mengizinkan penggunaan dan penyimpanan hasil. [Dokumentasi Brave](https://api-dashboard.search.brave.com/app/documentation/web-search/get-started)
+Untuk sitemap yang boleh diakses, pilih `discover --provider sitemap --url URL_SITEMAP --scope HOST --budget 5`. Satu sitemap bertipe urlset diproses per pemanggilan. `DiscoveryEngine` memakai DuckDuckGo, crt.sh, pratinjau channel Telegram publik, dan tautan snowball yang tetap berada dalam scope. Provider pencarian berbayar (termasuk Brave dan Serper) dinonaktifkan.
 
 ## Pemindaian dan pemulihan
 
@@ -84,12 +84,15 @@ Pilih nama berkas baru. Laporan umum mencakup temuan terverifikasi serta temuan 
 
 Simpan penggantian sebagian YAML di lokasi sendiri dan tetapkan `ZEUS_CONFIG`. `config/default.yaml` memuat nilai lengkap. `ZEUS_RULES_DIR` dapat menunjuk direktori berisi `allowlist.yaml` dan subdirektori `rules`. Versikan perubahan aturan dan ulangi evaluasi fixture. Nilai `crawler.max_depth: 2` memerlukan ekstra `crawl`. Scrapy mengekstrak tautan tampak dari halaman yang sudah diambil. Semua URL anak melalui pemeriksaan yang sama. Nilai `detection.near_duplicate_threshold: 92` memerlukan ekstra `similarity` dan menandai kemiripan terhadap maksimal 32 halaman terakhir pada host dan sesi yang sama.
 
-AI dinonaktifkan secara bawaan. Untuk API yang diizinkan, isi `ZEUS_AI_PROVIDER` dengan `deepseek` atau `openai-compatible`, tentukan base URL HTTPS dan model yang diberikan penyedia, lalu simpan kunci di `ZEUS_AI_API_KEY`. Beri batas positif pada `ZEUS_AI_MAX_REQUESTS` dan `ZEUS_AI_DAILY_REQUESTS`. Anggaran harian memakai UTC dan satu basis data bersama. Gunakan `--enable-ai` untuk satu sesi atau `ZEUS_AI_ENABLED=true` untuk konfigurasi lokal. Nilai lain tersedia di `config show`. Kegagalan provider dan habisnya kuota mempertahankan penilaian aturan. Untuk mencoba antrean AI secara luring:
+Konfigurasi AI membaca `DEEPSEEK_API_KEY` dari environment atau file `.env` di root proyek, lalu memakai URL dan model DeepSeek dari `config/default.yaml`. Mulai dari template tanpa kredensial berikut, lalu isi kunci secara lokal; `.env` diabaikan Git:
 
 ```sh
-ZEUS_AI_PROVIDER=mock ZEUS_AI_MAX_REQUESTS=3 ZEUS_AI_DAILY_REQUESTS=10 \
-  uv run zeuskiller scan --fixtures --enable-ai --plain
+cp .env.example .env
+# Isi DEEPSEEK_API_KEY di .env secara lokal.
 ```
+
+DeepSeekClassifier menggunakan fallback heuristik tanpa mengirim permintaan jika kunci tidak tersedia. Ruang lingkup klasifikasi dibatasi pada judi online dan defacement konten judi.
+Kunci saja tidak mengaktifkan permintaan: `ai.enabled` dan batas permintaan bernilai nol secara bawaan. Aktifkan sesi AI dan tetapkan anggaran positif sebelum mengizinkan panggilan berbayar.
 
 Renderer opsional ditujukan untuk worker Linux dengan Bubblewrap dan user namespace yang diizinkan. Pasang ekstra `browser` serta Chromium headless dengan `uv run --extra browser playwright install chromium --only-shell`. Aktifkan `browser.enabled` melalui YAML dan jalankan dengan ekstra yang sama. Worker memakai namespace jaringan kosong, direktori sementara, profil Chromium baru dan waktu terbatas. Renderer hanya memiliki dokumen awal serta JavaScript inline. Jalankan uji opt-in di host Linux terkait sebelum pemakaian. Pada macOS, gunakan hasil ekstraksi statis.
 

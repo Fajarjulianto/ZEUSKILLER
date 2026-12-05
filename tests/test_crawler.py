@@ -6,8 +6,23 @@ import httpx
 import pytest
 
 from zeuskiller.config import settings
-from zeuskiller.crawler import Fetcher, FetchError
-from zeuskiller.security import PolicyError, PublicBackend, competition_key, domain, normalize
+from zeuskiller.crawler import (
+    INDONESIAN_MOBILE_HEADERS,
+    AsyncAntiCloakingCrawler,
+    Fetcher,
+    FetchError,
+)
+from zeuskiller.extraction import extract_page_artifacts
+from zeuskiller.security import (
+    MAX_HTML_BYTES,
+    PolicyError,
+    PublicBackend,
+    competition_key,
+    domain,
+    is_allowed_content_type,
+    normalize,
+    validate_safe_public_url,
+)
 
 
 @pytest.mark.parametrize(
@@ -38,6 +53,126 @@ def test_normalize():
     )
     assert domain("https://www.kampus.ac.id/path") == "kampus.ac.id"
     assert competition_key("http://WWW.kampus.example/A/?q=3") == "kampus.example/A"
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["http://127.0.0.1/admin", "http://169.254.169.254/latest/meta-data/"],
+)
+def test_ssrf_guard_blocks_private_hosts(url):
+    allowed, reason = validate_safe_public_url(url)
+    assert not allowed
+    assert reason == "alamat_nonpublik"
+
+
+def test_public_url_test_override_and_content_type():
+    assert validate_safe_public_url("http://127.0.0.1/", allow_private_for_test=True)[0]
+    assert is_allowed_content_type("text/html; charset=utf-8")
+    assert is_allowed_content_type(None)
+    assert not is_allowed_content_type("application/octet-stream")
+
+
+async def test_anti_cloaking_tracks_redirect_and_meta_refresh():
+    seen = []
+
+    def serve(request):
+        seen.append(request)
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"location": "/meta"})
+        if request.url.path == "/meta":
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/html"},
+                text='<meta http-equiv="refresh" content="0;url=/landing">',
+            )
+        return httpx.Response(
+            200, headers={"content-type": "text/html"}, text="<title>Halaman uji</title>"
+        )
+
+    async with AsyncAntiCloakingCrawler(
+        httpx.MockTransport(serve), allow_private_for_test=True
+    ) as crawler:
+        result = await crawler.fetch("https://unit.example/start")
+    assert result.status_code == 200
+    assert result.final_landed_url == "https://unit.example/landing"
+    assert result.redirect_chain == [
+        "https://unit.example/start",
+        "https://unit.example/meta",
+        "https://unit.example/landing",
+    ]
+    assert seen[0].headers["user-agent"] == INDONESIAN_MOBILE_HEADERS["User-Agent"]
+    assert seen[0].headers["accept-language"] == INDONESIAN_MOBILE_HEADERS["Accept-Language"]
+    assert seen[0].headers["referer"] == "https://www.google.co.id/"
+
+
+async def test_anti_cloaking_checks_server_redirect_destination(monkeypatch):
+    def resolve(host, *_args, **_kwargs):
+        address = "127.0.0.1" if host == "127.0.0.1" else "93.184.216.34"
+        return [(2, 1, 6, "", (address, 443))]
+
+    monkeypatch.setattr("zeuskiller.security.socket.getaddrinfo", resolve)
+    wire = httpx.MockTransport(
+        lambda request: httpx.Response(302, headers={"location": "http://127.0.0.1/admin"})
+    )
+    async with AsyncAntiCloakingCrawler(wire) as crawler:
+        result = await crawler.fetch("https://unit.example/start")
+    assert result.error == "alamat_nonpublik"
+    assert result.redirect_chain == ["https://unit.example/start"]
+
+
+async def test_anti_cloaking_follows_explicit_javascript_redirect():
+    def serve(request):
+        if request.url.path == "/start":
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/html"},
+                text="<script>window.location.href = '/landing';</script>",
+            )
+        return httpx.Response(
+            200, headers={"content-type": "text/html"}, text="<p>Tujuan</p>"
+        )
+
+    async with AsyncAntiCloakingCrawler(
+        httpx.MockTransport(serve), allow_private_for_test=True
+    ) as crawler:
+        result = await crawler.fetch("https://unit.example/start")
+    assert result.final_landed_url == "https://unit.example/landing"
+    assert result.redirect_chain[-1] == "https://unit.example/landing"
+    assert result.is_js_heavy_or_cloaked
+
+
+async def test_anti_cloaking_bounds_streamed_html():
+    body = Body(b"<html>" + b"x" * (MAX_HTML_BYTES + 100) + b"</html>")
+    wire = httpx.MockTransport(
+        lambda request: httpx.Response(
+            200, headers={"content-type": "text/html"}, stream=body
+        )
+    )
+    async with AsyncAntiCloakingCrawler(wire, allow_private_for_test=True) as crawler:
+        result = await crawler.fetch("https://unit.example/large")
+    assert len(result.html.encode()) == MAX_HTML_BYTES
+
+
+def test_extracts_forensic_artifacts_and_limits_distilled_text():
+    html = (
+        "<html><head><title>Uji</title><meta name='description' content='Konten sintetis'>"
+        "</head><body><h1>Informasi</h1><a href='/keluar'>Tautan keluar</a>"
+        "<a href='https://wa.me/6281234567890'>Hubungi</a>"
+        "<p>Pembayaran QRIS BCA 123456789012 dan kontak +62 812-3456-7890.</p>"
+        "<script>const next = 'https://cdn.example/resource';</script>"
+        + "<p>konten uji panjang</p>" * 1000
+        + "</body></html>"
+    )
+    page = extract_page_artifacts(
+        html, "https://unit.example/page", max_distilled_chars=6000
+    )
+    assert "https://unit.example/keluar" in page.outbound_links
+    assert "https://cdn.example/resource" in page.outbound_links
+    assert any("wa.me/6281234567890" in link for link in page.outbound_links)
+    assert any("wa.me/6281234567890" in handle for handle in page.contact_handles)
+    assert any(item.startswith("QRIS") for item in page.payment_endpoints)
+    assert any(item.startswith("BCA 123456789012") for item in page.payment_endpoints)
+    assert len(page.distilled_text) <= 6000
 
 
 async def test_dns_pinning(monkeypatch):

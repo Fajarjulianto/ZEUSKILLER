@@ -1,0 +1,97 @@
+# ==============================================================================
+# ZEUSKILLER - L1 HEURISTIC & DISCOVERY RULES: ILLEGAL GOODS & SERVICES
+# Target: Perdagangan barang terlarang & jasa ilegal di Indonesia
+# ==============================================================================
+
+version: "2.0"
+category: "illegal_goods"
+description: "Deteksi penjualan obat keras/aborsi ilegal, senjata api/tajam rakitan, pemalsuan dokumen negara, uang palsu, satwa dilindungi, dan narkotika terselubung."
+
+scoring:
+  threshold_suspicious: 35       # Skor >= 35: lolos penyaringan awal (lanjut ke render / DeepSeek)
+  threshold_high_confidence: 85  # Skor >= 85: indikasi kuat perdagangan barang/jasa ilegal
+  max_score: 100
+
+sub_categories:
+  - illegal_pharma_abortion
+  - weapons_explosives
+  - forged_documents
+  - counterfeit_currency
+  - narcotics_synthetics
+  - protected_wildlife
+
+patterns:
+  # Bobot +45 per kecocokan: Eksplisit menawarkan barang/jasa ilegal berat
+  critical_weight:
+    weight: 45
+    regex:
+      # Obat keras & aborsi ilegal tanpa resep
+      - '\b(jual|beli|harga)\s*(obat\s*aborsi|obat\s*penggugur\s*kandungan|pil\s*tuntas\s*janin)\b'
+      - '\b(cytotec|gastrul|misoprostol)\s*(asli|original|tanpa\s*resep|ampuh|cod)\b'
+      - '\b(obat\s*bius|obat\s*tidur\s*cair|perangsang\s*wanita)\s*(asli|ampuh|cod)\b'
+
+      # Senjata api, amunisi & bahan peledak ilegal
+      - '\b(jual|ready)\s*(senpi|senjata\s*api)\s*(rakitan|organik|ilegal|tanpa\s*surat)\b'
+      - '\b(airsoft\s*gun|airgun)\s*(upgrade\s*tajam|peluru\s*tajam|gotri\s*besi\s*mematikan)\b'
+      - '\b(jual|sedia)\s*(amunisi|peluru\s*tajam|bahan\s*peledak|potasium\s*sianida)\b'
+
+      # Pemalsuan dokumen negara & sertifikat
+      - '\b(jasa\s*(buat|pembuatan|bikin)|jual)\s*(ktp|e-ktp|kk|kartu\s*keluarga|akta\s*kelahiran|buku\s*nikah)\s*(asli|aspal|terdaftar|tembak)\b'
+      - '\b(jasa\s*(buat|pembuatan)|jual)\s*(ijazah|transkrip\s*nilai)\s*(asli\s*terdaftar\s*pddikti|tanpa\s*kuliah|resmi)\b'
+      - '\b(jasa|biro)\s*(sim\s*tembak|stnk\s*aspal|bpkb\s*duplikat|npwp\s*aspal)\b'
+
+      # Uang palsu (Upal)
+      - '\b(jual|sedia|ready)\s*(uang\s*palsu|upal)\s*(mirip\s*asli|kualitas\s*super|lolos\s*uv|cod)\b'
+
+      # Narkotika & psikotropika terselubung
+      - '\b(jual|ready|sedia)\s*(sabu|ganja|tembakau\s*gorila|sinte|tembakau\s*sintetis|ekstasi|inex)\b'
+      - '\b(jual|sedia)\s*(tramadol|hexymer|trihexyphenidyl|alprazolam|riklona)\s*(tanpa\s*resep|eceran|grosir)\b'
+
+      # Perdagangan satwa dilindungi
+      - '\b(jual|ready)\s*(kulit\s*harimau|gading\s*gajah|trenggiling|elang\s*jawa|orangutan|kukang)\b'
+
+  # Bobot +25 per kecocokan: Frasa transaksi pasar gelap & penghindaran hukum
+  high_weight:
+    weight: 25
+    regex:
+      - '\b(tanpa\s*resep\s*dokter|privasi\s*terjamin\s*100%|paket\s*polos\s*aman)\b'
+      - '\b(kirim\s*seluruh\s*indonesia|cod\s*bayar\s*di\s*tempat)\s*(amanah|privasi)\b'
+      - '\b(garansi\s*100%\s*gugur|tuntas\s*dalam\s*\d+\s*jam)\b'
+      - '\b(non\s*surat|tanpa\s*izin\s*kepemilikan)\b'
+      - '\b(terdaftar\s*di\s*dukcapil|terdaftar\s*di\s*dikti)\b'
+      - '\b(lolos\s*mesin\s*hitung|lolos\s*sinar\s*uv)\b'
+      - '\b(barang\s*panas|khusus\s*kolektor\s*berani)\b'
+
+  # Bobot +12 per kecocokan: Sinyal pendukung transaksi informal (butuh kombinasi sinyal lain)
+  medium_weight:
+    weight: 12
+    regex:
+      - '\b(rekber\s*(welcome|siap|amanah))\b'
+      - '\b(konsultasi\s*gratis\s*via\s*wa|order\s*langsung\s*whatsapp)\b'
+      - '\b(stok\s*terbatas\s*khusus\s*dewasa)\b'
+      - '\b(testimoni\s*asli\s*pengiriman)\b'
+      - '\b(reseller\s*welcome\s*dropship\s*aman)\b'
+
+  # Bobot +20 per kecocokan: Pola kontak langsung WhatsApp/Telegram & struktur halaman penawaran
+  dom_and_url_signals:
+    weight: 20
+    url_or_domain_regex:
+      - '(aborsi|cytotec|gastrul|senpi|airsoft|ijazah|ktp|upal|obatkuat|sinte|tramadol)\w*\.(com|net|org|xyz|site|online|shop|store|id|my\.id|biz\.id|blogspot\.com|wordpress\.com)'
+    html_tag_regex:
+      - '<title>[^<]*(jual\s*obat\s*aborsi|cytotec\s*asli|jual\s*senpi|jasa\s*ijazah|uang\s*palsu)[^<]*</title>'
+      - '(https?://)?(wa\.me|api\.whatsapp\.com/send\?phone=)(62|0)\d{8,13}'
+      - '(https?://)?t\.me/[a-zA-Z0-9_]{4,32}'
+
+# Template kueri otomatis untuk modul discovery.py (SERP Dorking)
+dork_templates:
+  pharma_and_narcotics:
+    - '"jual obat aborsi" "wa.me/62" OR "cod"'
+    - '"cytotec asli" "tanpa resep" "whatsapp"'
+    - '"jual tramadol" OR "hexymer" "tanpa resep" "wa.me"'
+  weapons_and_counterfeit:
+    - '"jual senpi rakitan" OR "airsoft upgrade tajam" "whatsapp"'
+    - '"jasa pembuatan ktp" OR "ijazah asli terdaftar" "wa.me"'
+    - '"jual uang palsu" "lolos uv" OR "cod"'
+  hosted_blog_abuse:
+    - 'site:blogspot.com "obat aborsi ampuh" "08"'
+    - 'site:wordpress.com "jasa pembuatan ijazah" "whatsapp"'

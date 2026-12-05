@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import importlib.util
 import os
 import shutil
@@ -8,11 +9,22 @@ import signal
 import sys
 import sysconfig
 import tempfile
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .crawler import Response
+import httpx
+
+from .config import now, settings
+from .crawler import AsyncAntiCloakingCrawler, Response
 from .storage import event
+
+
+@dataclass
+class RenderResult:
+    success: bool
+    html: str = ""
+    final_url: str = ""
+    error: str | None = None
 
 
 def isolated_command(temp: Path, binaries: Path) -> list[str]:
@@ -111,3 +123,49 @@ async def render(response: Response, timeout: int) -> Response | None:
                     pass
                 await proc.wait()
     return None
+
+
+def render_page_if_needed(url: str, timeout_ms: int = 15000) -> RenderResult:
+    if not settings().browser.enabled:
+        return RenderResult(False, final_url=url, error="browser_disabled")
+    if not importlib.util.find_spec("playwright"):
+        return RenderResult(False, final_url=url, error="playwright_unavailable")
+    if timeout_ms <= 0:
+        return RenderResult(False, final_url=url, error="invalid_timeout")
+
+    async def render_url() -> RenderResult:
+        async with AsyncAntiCloakingCrawler(timeout=max(timeout_ms / 1000, 1)) as crawler:
+            fetched = await crawler.fetch(url)
+        if fetched.error:
+            return RenderResult(False, final_url=fetched.final_landed_url, error=fetched.error)
+        response = Response(
+            final=fetched.final_landed_url,
+            status=fetched.status_code,
+            body=fetched.html.encode("utf-8"),
+            mime="text/html",
+            headers=httpx.Headers({"content-type": "text/html"}),
+            history=fetched.redirect_chain,
+            duration=0,
+            stamp=now(),
+        )
+        try:
+            rendered = await render(response, max(1, (timeout_ms + 999) // 1000))
+        except (OSError, RuntimeError) as exc:
+            event("render_failed", component="browser", error=type(exc).__name__)
+            return RenderResult(
+                False, final_url=fetched.final_landed_url, error=type(exc).__name__
+            )
+        if rendered is None:
+            return RenderResult(False, final_url=fetched.final_landed_url, error="render_unavailable")
+        return RenderResult(
+            True,
+            html=rendered.body.decode("utf-8", errors="replace"),
+            final_url=fetched.final_landed_url,
+        )
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(render_url())
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+        return executor.submit(lambda: asyncio.run(render_url())).result()

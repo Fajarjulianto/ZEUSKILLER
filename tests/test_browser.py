@@ -1,12 +1,13 @@
 import os
 import sys
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
 from zeuskiller.config import now
 from zeuskiller.crawler import Response
-from zeuskiller.render import render
+from zeuskiller.render import render, render_page_if_needed
 
 
 @pytest.mark.skipif(
@@ -37,3 +38,13 @@ async def test_unavailable_keeps_static_result(monkeypatch):
     )
     assert await render(original, 1) is None
     assert original.body == b"<p>static</p>"
+
+
+def test_conditional_renderer_reports_disabled_browser(monkeypatch):
+    monkeypatch.setattr(
+        "zeuskiller.render.settings",
+        lambda: SimpleNamespace(browser=SimpleNamespace(enabled=False)),
+    )
+    result = render_page_if_needed("https://fixture.example/")
+    assert not result.success
+    assert result.error == "browser_disabled"

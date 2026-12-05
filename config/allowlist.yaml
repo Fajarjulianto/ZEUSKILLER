@@ -1,4 +1,139 @@
-# Exact hosts where editorial/awareness context has been reviewed.
-# This additional discount only applies when negative evidence also matches.
-hosts: []
-negative_weight: -10
+# ==============================================================================
+# ZEUSKILLER - DOMAIN ALLOWLIST, ARTIFACT-ONLY & PROTECTED INSTITUTIONS
+# Target: Mencegah crawler memindai situs legal/infrastruktur, namun tetap
+#         menangkap defacement/parasite SEO pada domain institusi Indonesia.
+# ==============================================================================
+
+version: "2.0"
+description: "Kebijakan pengecualian domain untuk URL Frontier dan Snowball Crawler."
+
+# 1. GLOBAL IGNORE DOMAINS (Skip Total)
+# Domain & seluruh sub-domainnya tidak akan pernah dimasukkan ke url_frontier.
+# Catatan: Jangan masukkan blogspot.com atau wordpress.com di sini karena sub-domainnya
+# sering dipakai penjual obat ilegal & pemalsu dokumen.
+ignore_domains:
+  # Mesin pencari & infrastruktur cloud/CDN
+  - "google.com"
+  - "google.co.id"
+  - "googleapis.com"
+  - "gstatic.com"
+  - "googleusercontent.com"
+  - "bing.com"
+  - "yahoo.com"
+  - "duckduckgo.com"
+  - "cloudflare.com"
+  - "akamai.net"
+  - "amazonaws.com"
+  - "azure.com"
+  - "fastly.net"
+  - "jsdelivr.net"
+  - "unpkg.com"
+
+  # Repositori kode & dokumentasi teknologi
+  - "github.com"
+  - "githubusercontent.com"
+  - "gitlab.com"
+  - "stackoverflow.com"
+  - "wikipedia.org"
+  - "wikimedia.org"
+
+  # Jejaring sosial utama (dipanen kontaknya saja, bukan di-crawl penuh)
+  - "facebook.com"
+  - "fb.com"
+  - "instagram.com"
+  - "twitter.com"
+  - "x.com"
+  - "tiktok.com"
+  - "youtube.com"
+  - "youtu.be"
+  - "linkedin.com"
+  - "pinterest.com"
+
+  # E-commerce & payment gateway resmi Indonesia
+  - "tokopedia.com"
+  - "shopee.co.id"
+  - "bukalapak.com"
+  - "blibli.com"
+  - "lazada.co.id"
+  - "gojek.com"
+  - "grab.com"
+  - "dana.id"
+  - "ovo.id"
+  - "midtrans.com"
+  - "xendit.co"
+
+# 2. LEGAL ENTERTAINMENT & GAME STORES (Skip untuk kategori pembajakan)
+# Mencegah crawler salah mengira platform streaming/toko resmi sebagai situs bajakan.
+legal_platforms:
+  - "netflix.com"
+  - "vidio.com"
+  - "hotstar.com"
+  - "disneyplus.com"
+  - "viu.com"
+  - "iq.com"
+  - "wetv.vip"
+  - "primevideo.com"
+  - "catchplay.com"
+  - "visionplus.id"
+  - "bilibili.tv"
+  - "crunchyroll.com"
+  - "steampowered.com"
+  - "epicgames.com"
+  - "gog.com"
+  - "ea.com"
+  - "ubisoft.com"
+  - "playstation.com"
+  - "xbox.com"
+  - "nintendo.com"
+  - "play.google.com"
+  - "apps.apple.com"
+
+# 3. MEDIA BERITA & EDUKASI MEDIS TERVERIFIKASI
+# Menghindari false-positive dari liputan berita kriminal & artikel kesehatan resmi.
+verified_editorial_domains:
+  action: "skip" # Opsi: 'skip' (hemat kuota) atau 'allow_with_penalty'
+  domains:
+    - "kompas.com"
+    - "kompas.id"
+    - "detik.com"
+    - "tempo.co"
+    - "antaranews.com"
+    - "cnnindonesia.com"
+    - "cnbcindonesia.com"
+    - "tribunnews.com"
+    - "liputan6.com"
+    - "kumparan.com"
+    - "katadata.co.id"
+    - "suara.com"
+    - "merdeka.com"
+    - "republika.co.id"
+    - "idntimes.com"
+    - "halodoc.com"
+    - "alodokter.com"
+    - "klikdokter.com"
+
+# 4. ARTIFACT-ONLY DOMAINS (Jangan Di-crawl HTTP, Simpan Sebagai Bukti Kontak)
+# Jika snowball menemukan link menuju domain ini, ekstrak nomor/username-nya ke tabel
+# forensic_artifacts (contact_handles_json), lalu tandai selesai tanpa membuka browser.
+artifact_only_domains:
+  - "wa.me"
+  - "api.whatsapp.com"
+  - "chat.whatsapp.com"
+  - "t.me"
+  - "telegram.me"
+  - "telegram.dog"
+
+# 5. PROTECTED INSTITUTIONS (Mode Path-Only Scan untuk Deteksi Defacement / Parasite SEO)
+# Halaman beranda utama institusi Indonesia dianggap bersih, TETAPI sub-path dalam
+# (misal: /uploads/slot-gacor/ atau ?slot=maxwin) TETAP DIPINDAI.
+protected_institutions:
+  enabled: true
+  skip_root_homepage: true
+  default_classification_on_hit: "defacement"
+  tlds:
+    - ".go.id"
+    - ".ac.id"
+    - ".mil.id"
+    - ".or.id"
+    - ".sch.id"
+    - ".desa.id"

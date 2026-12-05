@@ -1,0 +1,78 @@
+# ==============================================================================
+# ZEUSKILLER - L1 HEURISTIC & DISCOVERY RULES: PIRATED MOVIES & STREAMING
+# Target: Situs streaming ilegal & unduhan film/series/anime bajakan di Indonesia
+# ==============================================================================
+
+version: "2.0"
+category: "pirated_movies"
+description: "Deteksi portal streaming film bajakan, distribusi CAMRip/WEB-DL ilegal, serta situs unduhan drakor dan anime tanpa izin yang menyasar audiens Indonesia."
+
+scoring:
+  threshold_suspicious: 35       # Skor >= 35: lolos penyaringan awal (lanjut ke render / DeepSeek)
+  threshold_high_confidence: 80  # Skor >= 80: indikasi kuat situs pembajakan film/series
+  max_score: 100
+
+sub_categories:
+  - illegal_streaming_portal
+  - camrip_pre_release
+  - direct_download_piracy
+  - illegal_anime_drakor
+
+patterns:
+  # Bobot +45 per kecocokan: Nama jaringan portal bajakan populer & pola eksplisit pembajakan
+  critical_weight:
+    weight: 45
+    regex:
+      # Kloningan brand portal streaming ilegal Indonesia
+      - '\b(lk21|layarkaca\s*21|indoxxi|rebahin|idlix|bioskopkeren|dunia21|gudangmovies21|filmapik|juraganfilm|melongmovie)\b'
+      - '\b(samehadaku|oploverz|nontonanimeid|otakudesu|kusonime|drakorindo|kordramas)\b'
+
+      # Pola frasa tontonan & unduhan bajakan spesifik
+      - '\bnonton\s*(film|movie|bioskop|series|drakor|anime)\s*[^<]{0,40}\bsub\s*indo\s*(gratis|hd|full\s*movie)\b'
+      - '\bdownload\s*(film|movie|drakor|anime)\s*[^<]{0,40}\b(sub\s*indo|subtitle\s*indonesia)\s*(gratis|batch|google\s*drive)\b'
+      - '\bstreaming\s*film\s*(bioskop|sub\s*indo)\s*(gratis|terbaru)\b'
+      - '\b(camrip|hdcam|hdts|telesync)\s*(sub\s*indo|subtitle\s*indonesia)\b'
+
+  # Bobot +25 per kecocokan: Tag rilis bajakan (warez), host video ilegal, & layanan file sharing
+  high_weight:
+    weight: 25
+    regex:
+      # Format rip bajakan
+      - '\b(web-dl|hdrip|brrip|bdrip|dvdrip|bluray)\s*(480p|720p|1080p|4k)?\s*(sub\s*indo|subtitle\s*indonesia)\b'
+      - '\b(hardsub|softsub)\s*indo(nesia)?\b'
+
+      # Layanan embed player & file hoster yang sering dipakai pembajak
+      - '\b(doodstream|streamtape|filemoon|hydrax|fembed|mixdrop|upstream)\b'
+      - '\b(acefile|terabox|krakfiles|pixeldrain|zippyshare|racaty)\b'
+      - '\blink\s*download\s*(google\s*drive|gdrive|mega|mediafire)\b'
+      - '\b(pilih\s*server|ganti\s*server|server\s*cadangan)\s*(1|2|3|vip)\b'
+
+  # Bobot +12 per kecocokan: Sinyal struktur katalog bajakan (butuh kombinasi sinyal lain)
+  medium_weight:
+    weight: 12
+    regex:
+      - '\b(subtitle\s*indonesia|sub\s*indo)\b'
+      - '\b(nonton\s*online\s*gratis|full\s*movie\s*sub\s*indo)\b'
+      - '\b(batch\s*episode\s*1\s*-\s*\d+|episode\s*1\s*-\s*end)\b'
+      - '\b(kualitas\s*hd|resolusi\s*(360p|480p|720p|1080p))\b'
+      - '\b(download\s*film\s*gratis)\b'
+
+  # Bobot +20 per kecocokan: Pola domain kloningan streaming & tag <iframe> pemutar ilegal
+  dom_and_url_signals:
+    weight: 20
+    url_or_domain_regex:
+      - '(lk21|layarkaca|indoxxi|rebahin|idlix|bioskop|nonton|movie|film|cinema|drakor|anime|subindo)\d{0,4}\.(com|net|org|xyz|site|online|vip|club|top|live|icu|fun|pro|store|id|my\.id|biz\.id|tv|cc|ws|me)'
+    html_tag_regex:
+      - '<title>[^<]*(nonton\s*film|sub\s*indo|lk21|layarkaca21|indoxxi|rebahin|streaming\s*film)[^<]*</title>'
+      - '<iframe[^>]+(dood|streamtape|filemoon|embed|player|hydrax)[^>]*>'
+
+# Template kueri otomatis untuk modul discovery.py (SERP Dorking)
+dork_templates:
+  streaming_portals:
+    - '"nonton film" "sub indo" ("lk21" OR "rebahin" OR "idlix" OR "layarkaca21")'
+    - '"streaming film" "sub indo" "pilih server" -site:netflix.com -site:vidio.com -site:hotstar.com'
+  download_portals:
+    - '"download film" "sub indo" ("google drive" OR "terabox" OR "acefile")'
+    - '"camrip" OR "hdts" "sub indo" "download"'
+  anime_and_drakor:
+    - '"nonton" ("drakor" OR "anime") "sub indo" ("720p" OR "1080p") -site:bilibili.tv -site:iq.com -site:viu.com'

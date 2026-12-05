@@ -1,0 +1,75 @@
+# ==============================================================================
+# ZEUSKILLER - INDONESIAN GEO-INTENT & TARGETING SIGNALS
+# Target: Mengidentifikasi situs yang menyasar masyarakat Indonesia (terlepas dari lokasi IP server)
+# ==============================================================================
+
+version: "2.0"
+category: "indo_signals"
+description: "Skoring niat geografis (Geo-Intent) untuk memastikan situs ilegal benar-benar menargetkan pengguna di Indonesia sebelum diproses oleh DeepSeek API."
+
+scoring:
+  min_indo_threshold: 25         # Skor < 25: langsung di-drop (bukan target Indonesia)
+  high_confidence_indo: 60       # Skor >= 60: dipastikan menyasar audiens Indonesia
+  max_score: 100
+
+signals:
+  # Bobot +35 per kecocokan: Jalur pembayaran & perbankan domestik Indonesia
+  payment_channels:
+    weight: 35
+    regex:
+      # Sistem pembayaran & e-wallet Indonesia
+      - '\b(qris|dana|ovo|gopay|go-pay|linkaja|shopeepay|sakuku|doku|ipaymu|midtrans|xendit)\b'
+      # Bank lokal Indonesia
+      - '\b(bank\s*)?(bca|bri|bni|mandiri|bsi|cimb\s*niaga|danamon|permata|seabank|bank\s*jago|jenius|panin|ocbc\s*nisp)\b'
+      # Deposit pulsa operator seluler Indonesia
+      - '\b(pulsa\s*)?(telkomsel|xl\s*axiata|axis|indosat|im3|tri|three|smartfren)\b'
+      - '\b(transfer\s*bank\s*lokal|e-wallet\s*indonesia|deposit\s*via\s*(dana|qris|pulsa|bank))\b'
+
+  # Bobot +30 per kecocokan: Nomor telepon & tautan kontak khas Indonesia (+62 / 08xx)
+  contact_and_social:
+    weight: 30
+    regex:
+      - '(https?://)?(wa\.me|api\.whatsapp\.com/send\?phone=)(\+?62|0)8[1-9]\d{6,10}'
+      - '(\+62|62)[\s\-]?8[1-9]\d[\s\-]?\d{3,4}[\s\-]?\d{3,5}'
+      - '\b08[1-9]\d[\s\-]?\d{3,4}[\s\-]?\d{3,5}\b'
+      - '\b(whatsapp|wa|cs|admin|livechat)\s*(resmi|24\s*jam|indonesia|indo)\b'
+
+  # Bobot +20 per kecocokan: Mata uang Rupiah, metadata HTML lokal, & wilayah Indonesia
+  currency_and_locale:
+    weight: 20
+    regex:
+      # Penulisan nominal Rupiah
+      - '\b(rp\.?\s*\d{1,3}([.,]\d{3})+|\d+\s*(ribu|rb|juta|jt)\s*(rupiah)?)\b'
+      - '\b(idr\s*\d{1,3}([.,]\d{3})+|\d+\s*idr)\b'
+      # Wilayah & cakupan pengiriman Indonesia
+      - '\b(seluruh\s*indonesia|se-indonesia|jabodetabek|jakarta|surabaya|bandung|medan|makassar|semarang|yogyakarta|palembang|lampung|denpasar)\b'
+    html_meta_regex:
+      - '<html[^>]+lang=["'']id(-ID)?["'']'
+      - 'content=["'']id_ID["'']'
+
+  # Bobot +15 per kecocokan: Kosakata & slang transaksi/hiburan web Indonesia
+  indonesian_vocabulary_and_slang:
+    weight: 15
+    regex:
+      - '\b(daftar\s*sekarang|masuk\s*akun|lupa\s*kata\s*sandi|hubungi\s*kami|syarat\s*dan\s*ketentuan)\b'
+      - '\b(terpercaya|resmi|terbaru|gratis|amanah|rekber|bayar\s*di\s*tempat)\b'
+      - '\b(gacor|rungkad|maxwin|depo|wd|withdraw|sub\s*indo|nonton\s*gratis|unduh\s*gratis)\b'
+
+  # Bobot +25 per kecocokan: TLD Indonesia & pola penamaan domain lokal
+  domain_and_tld_footprint:
+    weight: 25
+    url_or_domain_regex:
+      - '\.(id|co\.id|my\.id|biz\.id|web\.id|go\.id|ac\.id|or\.id|sch\.id)(/|$)'
+      - '(indo|indonesia|nusantara|garuda|rupiah|jakarta|indo62|62)\w*\.[a-z]{2,10}'
+
+  # Bobot -40 (Penalti): Sinyal kuat situs tersebut menyasar negara lain (bukan Indonesia)
+  foreign_market_penalties:
+    weight: -40
+    regex:
+      # Sistem pembayaran & mata uang spesifik negara tetangga/asing
+      - '\b(gcash|paymaya|grabpay\s*ph|php\s*\d+)\b'         # Filipina
+      - '\b(paytm|upi|phonepe|inr\s*\d+|₹\s*\d+)\b'          # India
+      - '\b(pix\s*pagamento|brl\s*\d+|r\$\s*\d+|cpf)\b'      # Brasil
+      - '\b(promptpay|thb\s*\d+|฿\s*\d+)\b'                  # Thailand
+      - '\b(tng\s*ewallet|duitnow|myr\s*\d+|rm\s*\d+)\b'     # Malaysia
+      - '\b(momo\s*vn|zalopay|vnd\s*\d+|₫\s*\d+)\b'          # Vietnam
